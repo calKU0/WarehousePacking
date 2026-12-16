@@ -6,16 +6,14 @@
     <DefineConstants>PwaUrl=http://192.168.0.109:8092</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="WixToolset.UI.wixext" Version="7.0.0" />
-    <PackageReference Include="WixToolset.Util.wixext" Version="7.0.0" />
+    <PackageReference Include="WixToolset.UI.wixext" Version="7.0.1" />
+    <PackageReference Include="WixToolset.Util.wixext" Version="7.0.1" />
   </ItemGroup>
   <ItemGroup>
     <!-- WarehousePacking.PrintService only supports Platform=AnyCPU; strip our forced x64
          Platform before MSBuild propagates it as a global property to that reference. -->
-    <ProjectReference Include="..\WarehousePacking.PrintService\WarehousePacking.PrintService.csproj"
-                       GlobalPropertiesToRemove="Platform" />
+    <ProjectReference Include="..\WarehousePacking.PrintService\WarehousePacking.PrintService.csproj" GlobalPropertiesToRemove="Platform" />
   </ItemGroup>
-
   <!-- Publish the built installer where the Blazor server serves it from, replacing the
        manual KontrolaPakowania.rar download.
 
@@ -27,8 +25,6 @@
        with the print service. Refreshing the download is now a deliberate act: build this
        project in Release. -->
   <Target Name="CopyMsiToServerDownloads" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
-    <Copy SourceFiles="$(TargetPath)"
-          DestinationFolder="$(MSBuildThisFileDirectory)..\WarehousePacking.Server\wwwroot\downloads\"
-          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(MSBuildThisFileDirectory)..\WarehousePacking.Server\wwwroot\downloads\" SkipUnchangedFiles="true" />
   </Target>
 </Project>
