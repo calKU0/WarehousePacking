@@ -6,11 +6,11 @@ The solution retrieves the contents of logistic units from a WMS, supports wareh
 
 ## Solution structure
 
-- `WarehousePacking.Server` (`net8.0`) – Blazor web application (UI)
-- `WarehousePacking.API` (`net8.0`) – Web API used by the UI and integrations
-- `WarehousePacking.Shared` (`net8.0`) – shared contracts/models used by both UI and API
-- `WarehousePacking.API.Tests` (`net9.0`) – automated tests for the API
-- `WarehousePacking.PrintService` (`.NET Framework 4.8`) – Windows printing/label related helper service
+- `WarehousePacking.Server` (`net8.0`) â€“ Blazor web application (UI)
+- `WarehousePacking.API` (`net8.0`) â€“ Web API used by the UI and integrations
+- `WarehousePacking.Shared` (`net8.0`) â€“ shared contracts/models used by both UI and API
+- `WarehousePacking.API.Tests` (`net9.0`) â€“ automated tests for the API
+- `WarehousePacking.PrintService` (`.NET Framework 4.8`) â€“ Windows printing/label related helper service
 
 ## Key features (high level)
 
@@ -51,18 +51,18 @@ Configuration is stored in `appsettings.json` / `appsettings.*.json` in the API 
 
 Configured in `WarehousePacking.Server/appsettings.json`:
 
-- `Apis:Database:BaseUrl` — base URL of the API/backend called by the UI.
-- `Apis:Database:ApiKey` — API key sent as `X-Api-Key`.
-- `CrystalReports` — report templates and DB access used for printing (labels/invoices).
+- `Apis:Database:BaseUrl` â€” base URL of the API/backend called by the UI.
+- `Apis:Database:ApiKey` â€” API key sent as `X-Api-Key`.
+- `CrystalReports` â€” report templates and DB access used for printing (labels/invoices).
 
 ### API (`WarehousePacking.API`)
 
 Configured in `WarehousePacking.API/appsettings.json`:
 
-- `ConnectionStrings` — connections to ERP XL.
-- `WMSApi` — WMS base URL and token.
-- `CourierApis` — sender information and credentials for courier providers.
-- `Smtp` — SMTP configuration.
+- `ConnectionStrings` â€” connections to ERP XL.
+- `WMSApi` â€” WMS base URL and token.
+- `CourierApis` â€” sender information and credentials for courier providers.
+- `Smtp` â€” SMTP configuration.
 
 Typical configuration is done via `appsettings.json` / `appsettings.*.json` in the API and Server projects (connection strings, WMS/ERP endpoints, authentication settings, etc.).
 
@@ -72,7 +72,7 @@ Typical configuration is done via `appsettings.json` / `appsettings.*.json` in t
 
 ## Screenshots
 
-Screenshots are stored in the `Screenshots/` folder.
+Screenshots are stored in the `Screenshots/` folder. All data in them is made up.
 
 ### Logistic units
 
@@ -94,7 +94,7 @@ Scanning/adding items to the current parcel.
 
 ### Finish packing
 
-Finalizing a parcel (closing packing, confirming dimensions/weight, etc.).
+Finalizing a parcel: courier label, internal code or buffer.
 
 ![Finish packing](Screenshots/finish-packing.png)
 
@@ -103,6 +103,12 @@ Finalizing a parcel (closing packing, confirming dimensions/weight, etc.).
 Shipment step (label generation and sending/creating the parcel in courier/ERP systems).
 
 ![Send package](Screenshots/send-package.png)
+
+### Dashboard
+
+Picking progress by warehouse zone, with the active operators.
+
+![Dashboard](Screenshots/dashboard.png)
 
 ## License
 
@@ -114,4 +120,4 @@ See [LICENSE](LICENSE) for details.
 
 ---
 
-© 2025-present [calKU0](https://github.com/calKU0)
+Â© 2025-present [calKU0](https://github.com/calKU0)
