@@ -123,6 +123,17 @@ namespace WarehousePacking.Server.Services
             throw new Exception(generic);
         }
 
+        /// <summary>Checks a parcel locker code against InPost; throws when InPost cannot be asked.</summary>
+        public async Task<PickupPoint> ValidatePickupPoint(string code)
+        {
+            var response = await _dbClient.GetAsync($"api/shipments/pickup-point?code={Uri.EscapeDataString(code)}");
+
+            if (response.IsSuccessStatusCode)
+                return (await response.Content.ReadFromJsonAsync<PickupPoint>())!;
+
+            throw new Exception(await response.Content.ReadAsStringAsync());
+        }
+
         public async Task<bool> DeleteShipment(Courier courier, int wysNumber, int wysType)
         {
             var response = await _dbClient.DeleteAsync($"api/shipments/delete-shipment?courier={courier}&wysNumber={wysNumber}&wysType={wysType}");

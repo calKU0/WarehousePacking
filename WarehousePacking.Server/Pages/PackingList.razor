@@ -289,13 +289,6 @@
     {
         IsLoading = true;
         await UserSession.InitializeAsync();
-
-        if (string.IsNullOrWhiteSpace(UserSession.Username))
-        {
-            Navigation.NavigateTo("/login", forceLoad: true);
-            return;
-        }
-
         await LoadData();
 
         // Auto-refresh every 1 minute. Silent by design: the reveal animation is
@@ -366,9 +359,7 @@
             if (idleSeconds >= AppSettings.Intervals.Logout)
             {
                 AfkTimer?.Dispose();
-                await AuthService.Logout(UserSession.Username);
                 await UserSession.LogoutAsync();
-                Navigation.NavigateTo("/login", forceLoad: true);
             }
         }
         catch

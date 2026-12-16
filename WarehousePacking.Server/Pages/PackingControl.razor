@@ -23,7 +23,7 @@
                    OnManagerClick="HandleManagerClick"
                    OnManagerRequestPassword="OnManagerButtonClick" />
 
-    <ScanInput @ref="ScanInputComponent" OnKeyDown="HandleCodeInput" />
+    <ManualCodeInput OnSubmit="HandleScanAsync" />
 
     <PackingTables JlItems="JlItems"
                 PackedItems="PackedItems"
@@ -61,6 +61,7 @@
 <FinishPackingModal @ref="FinishPackingModal"
             Courier="@CurrentJl.Courier"
             Country="@CurrentJl.DestinationCountry"
+            OutsideEU="@CurrentJl.OutsideEU"
             CourierSrc="@CourierHelper.GetCourierLogo(CurrentJl.ShipmentServices, CurrentJl.Courier)"
             PackingLevel="Settings.PackingLevel"
             OnCourierLabel="HandleCourierLabel"
@@ -68,6 +69,8 @@
             OnInternalBarcode="HandleInternalBarcode" />
 
 <DimensionsModal @ref="DimensionsModal"  />
+<ParcelLockerSizeModal @ref="ParcelLockerSizeModal" />
+<ParcelLockerConsentModal @ref="ParcelLockerConsentModal" />
 <ShipmentModal @ref="ShipmentModal" OnOk="HandleShipmentOkClick" />
 <MergePackagesModal @ref="MergePackagesModal" />
 <CourierConfigurationModal @ref="CourierConfigurationModal" />

@@ -1,4 +1,6 @@
 ﻿@page "/"
+@attribute [AllowAnonymous]
+@layout NoNavLayout
 @using WarehousePacking.Server.Services
 @using WarehousePacking.Contracts.Data.Enums
 @inject UserSessionService UserSession

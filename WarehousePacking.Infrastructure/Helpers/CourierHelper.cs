@@ -10,7 +10,8 @@ namespace WarehousePacking.Infrastructure.Helpers
             Courier.GLS,
             Courier.DPD,
             Courier.DPD_Romania,
-            Courier.Fedex
+            Courier.Fedex,
+            Courier.InPost
         };
 
         private static readonly Dictionary<string, Courier> CourierMapping = new()
@@ -29,7 +30,9 @@ namespace WarehousePacking.Infrastructure.Helpers
             ["schenker"] = Courier.Schenker,
             ["suus"] = Courier.Suus,
             ["dachser"] = Courier.Dachser,
-            ["diera"] = Courier.Diera
+            ["diera"] = Courier.Diera,
+            ["inpost"] = Courier.InPost,
+            ["kuehne"] = Courier.Kuehne_Nagel
         };
 
         public static Courier GetCourierFromName(string name)

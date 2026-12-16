@@ -53,6 +53,12 @@ namespace WarehousePacking.Server.Shared.Base
             {
                 CurrentJl = await PackingService.GetJlInfoByCode(Jl);
                 CurrentJl.InternalBarcode = InternalBarcodeTemp;
+
+                // The WMS sync sets the courier id from its own list; a courier
+                // it does not know yet arrives as Unknown and the package would
+                // get no route. The delivery method's name still says who it is.
+                if (CurrentJl.Courier == Courier.Unknown && !string.IsNullOrWhiteSpace(CurrentJl.CourierName))
+                    CurrentJl.Courier = CourierHelper.GetCourierFromName(CurrentJl.CourierName);
                 JlItems = await PackingService.GetJlItems(CurrentJl.Code);
 
                 if (MergeJls.Any())
@@ -237,15 +243,23 @@ namespace WarehousePacking.Server.Shared.Base
             }
         }
 
+        /// <summary>
+        /// The courier is part of what was ordered (parcel locker, dropshipping), so a
+        /// closed route is no reason to offer another one.
+        /// </summary>
+        private bool IsCourierFixedByOrder =>
+            IsParcelLockerPacking
+            || CurrentJl.ShipmentServices?.Dropshipping == true
+            || (CurrentJl.CourierName ?? string.Empty).Contains("dropshipping", StringComparison.OrdinalIgnoreCase);
+
         protected virtual async Task CheckRouteStatus()
         {
-            var routeStatuses = await ShipmentService.GetRoutesStatus();
-            if (routeStatuses.DPDClosed && routeStatuses.FedexClosed && routeStatuses.GLSClosed)
+            if (IsCourierFixedByOrder)
                 return;
 
-            if (((routeStatuses.DPDClosed && CurrentJl.Courier == Courier.DPD)
-                || (routeStatuses.FedexClosed && CurrentJl.Courier == Courier.Fedex)
-                || (routeStatuses.GLSClosed && CurrentJl.Courier == Courier.GLS)) && CurrentJl.DestinationCountry == "PL")
+            var routeStatuses = await ShipmentService.GetRoutesStatus();
+
+            if (routeStatuses.IsClosed(CurrentJl.Courier) && CurrentJl.DestinationCountry == "PL")
             {
                 ConfirmDialog.Show("Kurier poza trasą", $"Trasa kuriera {CurrentJl.Courier.GetDescription()} została zamknięta. Czy chcesz zmienić kuriera?",
                     onConfirm: async () =>
@@ -253,7 +267,8 @@ namespace WarehousePacking.Server.Shared.Base
                         try
                         {
                             var selectedCourier = await CourierModal.ShowModal(CurrentJl.Courier);
-                            if (selectedCourier.HasValue && selectedCourier.Value != Courier.Unknown)
+                            if (selectedCourier.HasValue && selectedCourier.Value != Courier.Unknown
+                                && await IsLeavingParcelLockerAgreedAsync(selectedCourier.Value))
                             {
                                 UpdatePackageCourierRequest updateRequest = new UpdatePackageCourierRequest
                                 {

@@ -1,0 +1,163 @@
+@using WarehousePacking.Contracts.Data.Enums
+@using WarehousePacking.Contracts.DTOs
+@using WarehousePacking.Contracts.DTOs.Couriers.InPost
+@inject ShipmentService ShipmentService
+
+@*
+    InPost parcel locker details of a package on the shipping screen: the
+    locker code (typed, or picked on the map), and the compartment (A/B/C)
+    the carton goes in.
+
+    The code is checked against InPost's Points API whenever it changes, and
+    once more by EnsureValidAsync right before sending, so a package never
+    leaves with a locker InPost does not know.
+*@
+
+<div class="locker-fields">
+    <label class="form-label fw-bold" for="@_inputId">Kod paczkomatu</label>
+    <div class="locker-fields__point">
+        <input id="@_inputId"
+               class="form-control locker-fields__code @StatusClass"
+               value="@Package.PickupPoint"
+               @onchange="OnCodeChanged"
+               placeholder="np. KRA010"
+               maxlength="30"
+               autocomplete="off" />
+        <button type="button" class="btn btn-outline-primary text-nowrap" @onclick="PickOnMap" disabled="@Disabled">
+            <i class="bi bi-geo-alt"></i>
+            @(string.IsNullOrWhiteSpace(Package.PickupPoint) ? "Wybierz punkt" : "Zmień punkt")
+        </button>
+    </div>
+
+    <div class="locker-fields__status small mt-1" aria-live="polite">
+        @if (_checking)
+        {
+            <span class="text-muted"><span class="spinner-border spinner-border-sm me-1"></span>Sprawdzanie paczkomatu…</span>
+        }
+        else if (_point is { IsValid: true })
+        {
+            <span class="text-success"><i class="bi bi-check-circle me-1"></i>@_point.Address</span>
+        }
+        else if (_point is not null)
+        {
+            <span class="text-danger"><i class="bi bi-x-circle me-1"></i>@_point.ValidationMessage</span>
+        }
+        else if (!string.IsNullOrEmpty(_error))
+        {
+            <span class="text-danger"><i class="bi bi-exclamation-triangle me-1"></i>@_error</span>
+        }
+    </div>
+
+    <label class="form-label fw-bold mt-3">Gabaryt skrytki</label>
+    <ParcelLockerSizePicker Value="Package.ParcelLockerSize" ValueChanged="OnSizeChanged" Disabled="Disabled" Compact="true" />
+</div>
+
+<GeowidgetModal @ref="_geowidget" />
+
+@code {
+    private readonly string _inputId = "lf-" + Guid.NewGuid().ToString("N");
+
+    private GeowidgetModal _geowidget = null!;
+    private PickupPoint? _point;
+    private string _checkedCode = string.Empty;
+    private string _error = string.Empty;
+    private bool _checking;
+
+    [Parameter, EditorRequired] public PackageData Package { get; set; } = null!;
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>Raised when the code changes, so the page can re-evaluate its send button.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private string? StatusClass => _point switch
+    {
+        { IsValid: true } when _checkedCode == Normalize(Package.PickupPoint) => "is-valid",
+        { IsValid: false } => "is-invalid",
+        _ => null
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // A package that already has its dimensions starts on the compartment
+        // they fit; the operator can still pick another one.
+        Package.ParcelLockerSize ??= InPostParcelRules.FitLocker(Package)?.Size;
+
+        // A freshly scanned package arrives with the code from the invoice.
+        if (Normalize(Package.PickupPoint) != _checkedCode)
+            await ValidateAsync();
+    }
+
+    private async Task OnSizeChanged(ParcelLockerSize? size)
+    {
+        Package.ParcelLockerSize = size;
+        await OnChanged.InvokeAsync();
+    }
+
+    /// <summary>
+    /// True when InPost confirms the locker. Re-checks the code if it changed
+    /// since the last check. Dimensions and weight are the page's to check.
+    /// </summary>
+    public async Task<bool> EnsureValidAsync()
+    {
+        if (Normalize(Package.PickupPoint) != _checkedCode || _point is null)
+            await ValidateAsync();
+
+        return _point is { IsValid: true };
+    }
+
+    /// <summary>Why the locker cannot be used; empty when it can.</summary>
+    public string MissingDataMessage =>
+        _point is { IsValid: true }
+            ? string.Empty
+            : _point?.ValidationMessage is { Length: > 0 } message ? message : "Podaj poprawny kod paczkomatu.";
+
+    private async Task OnCodeChanged(ChangeEventArgs e)
+    {
+        Package.PickupPoint = Normalize(e.Value?.ToString());
+        await ValidateAsync();
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task PickOnMap()
+    {
+        var picked = await _geowidget.ShowAsync();
+        if (picked is null)
+            return;
+
+        Package.PickupPoint = Normalize(picked.Name);
+        await ValidateAsync();
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task ValidateAsync()
+    {
+        var code = Normalize(Package.PickupPoint);
+        _checkedCode = code;
+        _error = string.Empty;
+        _point = null;
+
+        if (code.Length == 0)
+            return;
+
+        _checking = true;
+        StateHasChanged();
+        try
+        {
+            var point = await ShipmentService.ValidatePickupPoint(code);
+            // The operator may have typed another code while this one was checked.
+            if (code == _checkedCode)
+                _point = point;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Nie udało się sprawdzić paczkomatu: {ex.Message}";
+        }
+        finally
+        {
+            _checking = false;
+            StateHasChanged();
+        }
+    }
+
+    private static string Normalize(string? code) => (code ?? string.Empty).Trim().ToUpperInvariant();
+}

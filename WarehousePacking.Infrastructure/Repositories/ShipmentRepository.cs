@@ -1,6 +1,7 @@
 ﻿using System.Data;
 using WarehousePacking.Contracts.Data.Enums;
 using WarehousePacking.Contracts.DTOs;
+using WarehousePacking.Contracts.DTOs.Couriers.InPost;
 using WarehousePacking.Contracts.DTOs.Requests;
 using WarehousePacking.Contracts.Repositories;
 using WarehousePacking.Infrastructure.Data;
@@ -19,7 +20,11 @@ namespace WarehousePacking.Infrastructure.Repositories
         public async Task<int> CreateErpShipmentDocument(ShipmentResponse shipment, string courier)
         {
             const string procedure = "kp.CreateShipmentDocument";
-            return await _context.QuerySingleOrDefaultAsync<int>(procedure, new { shipment.PackageId, shipment.TrackingNumber, shipment.TrackingLink, shipment.PackageInfo.ShipmentServices.CODAmount, shipment.PackageInfo.Insurance, courier }, CommandType.StoredProcedure, Connection.ERPConnection);
+
+            // InPost Paczkomaty: the locker code is part of the shipment itself (WYS_PunktOdb).
+            var pickupPoint = shipment.PackageInfo.ShipmentServices.ParcelLocker ? shipment.PackageInfo.PickupPoint : null;
+
+            return await _context.QuerySingleOrDefaultAsync<int>(procedure, new { shipment.PackageId, shipment.TrackingNumber, shipment.TrackingLink, shipment.PackageInfo.ShipmentServices.CODAmount, shipment.PackageInfo.Insurance, courier, pickupPoint }, CommandType.StoredProcedure, Connection.ERPConnection);
         }
 
         public async Task<bool> DeleteErpShipmentDocument(int wysNumber, int wysType)
@@ -46,7 +51,10 @@ namespace WarehousePacking.Infrastructure.Repositories
             var manualSend = packageInfo.ManualSend ? "TAK" : "NIE";
             var byPlane = packageInfo.ShipmentServices.ByPlane ? "TAK" : "NIE";
 
-            var result = await _context.QuerySingleOrDefaultAsync<int>(procedure, new { POD = pod, ROD = rod, EXW = exw, S10 = s10, S12 = s12, Saturday = saturday, COD = cod, HasInvoice = hasInvoice, ManualEdit = manualEdit, ManualSend = manualSend, shipmentInfo.ExternalId, byPlane, documentId }, CommandType.StoredProcedure, Connection.ERPConnection);
+            // InPost Paczkomaty: the compartment the operator picked (A/B/C).
+            var parcelLockerSize = packageInfo.ShipmentServices.ParcelLocker ? packageInfo.ParcelLockerSize?.ToString() : null;
+
+            var result = await _context.QuerySingleOrDefaultAsync<int>(procedure, new { POD = pod, ROD = rod, EXW = exw, S10 = s10, S12 = s12, Saturday = saturday, COD = cod, HasInvoice = hasInvoice, ManualEdit = manualEdit, ManualSend = manualSend, shipmentInfo.ExternalId, byPlane, documentId, parcelLockerSize }, CommandType.StoredProcedure, Connection.ERPConnection);
             return result > 0;
         }
 

@@ -53,6 +53,12 @@ namespace WarehousePacking.Contracts.Data.Enums
         Supplier_Transport = 35,
 
         [Description("Rhenus")]
-        Rhenus = 36
+        Rhenus = 36,
+
+        [Description("InPost")]
+        InPost = 37,
+
+        [Description("Kuehne + Nagel")]
+        Kuehne_Nagel = 38
     }
 }

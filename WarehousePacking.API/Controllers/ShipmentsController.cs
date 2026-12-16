@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using WarehousePacking.Contracts.Data.Enums;
 using WarehousePacking.Contracts.DTOs;
+using WarehousePacking.Contracts.DTOs.Couriers.InPost;
 using WarehousePacking.Contracts.DTOs.Requests;
 using WarehousePacking.Contracts.Services;
 using WarehousePacking.Infrastructure.Helpers;
@@ -15,11 +16,13 @@ namespace WarehousePacking.API.Controllers
         private readonly CourierFactory _courierFactory;
         private readonly IShipmentService _shipmentService;
         private readonly IEmailService _emailService;
+        private readonly IPickupPointService _pickupPointService;
         private readonly IConfiguration _configuration;
         private readonly ILogger<ShipmentsController> _logger;
 
-        public ShipmentsController(CourierFactory courierFactory, IShipmentService shipmentService, IEmailService emailService, IConfiguration configuration, ILogger<ShipmentsController> logger)
+        public ShipmentsController(CourierFactory courierFactory, IShipmentService shipmentService, IEmailService emailService, IPickupPointService pickupPointService, IConfiguration configuration, ILogger<ShipmentsController> logger)
         {
+            _pickupPointService = pickupPointService;
             _courierFactory = courierFactory;
             _shipmentService = shipmentService;
             _emailService = emailService;
@@ -84,6 +87,24 @@ namespace WarehousePacking.API.Controllers
             }
         }
 
+        [HttpGet("pickup-point")]
+        public async Task<IActionResult> ValidatePickupPoint([FromQuery] string code)
+        {
+            _logger.LogInformation("Request: ValidatePickupPoint for {Code}", code);
+
+            try
+            {
+                var point = await _pickupPointService.ValidateAsync(code);
+                _logger.LogInformation("Pickup point {Code} valid: {IsValid}", code, point.IsValid);
+                return Ok(point);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in ValidatePickupPoint for {Code}", code);
+                return StatusCode(StatusCodes.Status502BadGateway, ex.Message);
+            }
+        }
+
         [HttpPost("create-shipment")]
         public async Task<IActionResult> CreateShipment([FromBody] PackageData package)
         {
@@ -104,6 +125,15 @@ namespace WarehousePacking.API.Controllers
                 _logger.LogWarning(
                     "CreateShipment for package {PackageCode} that already reports shipment WYS {WysNumber} — a second waybill is being created",
                     package.PackageName, package.WysNumber);
+            }
+
+            // Caught here rather than by the courier: a missing locker or
+            // dimensions are the operator's to fill in, not bad data to e-mail
+            // the representative about.
+            if (package.Courier == Courier.InPost && InPostParcelRules.Validate(package) is { Length: > 0 } inPostError)
+            {
+                _logger.LogWarning("CreateShipment for InPost package {PackageCode} refused: {Reason}", package.PackageName, inPostError);
+                return BadRequest(inPostError);
             }
 
             try

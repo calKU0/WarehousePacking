@@ -2,12 +2,6 @@
     focusElement: function (element) {
         if (element) element.focus();
     },
-    getValue: function (element) {
-        return element.value;
-    },
-    clearValue: function (element) {
-        element.value = '';
-    },
 
     focusOnEnter: function (fromElement, toElement) {
         if (!fromElement || !toElement) return;

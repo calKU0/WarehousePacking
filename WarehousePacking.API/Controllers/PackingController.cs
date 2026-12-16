@@ -368,6 +368,11 @@ namespace WarehousePacking.API.Controllers
                 _logger.LogInformation("CanChangeCourier result for package {PackageId}: {Result}", request.PackageId, success);
                 return Ok(success);
             }
+            catch (CourierChangeLockedException ex)
+            {
+                // 403: refused with no manager override possible.
+                return StatusCode(StatusCodes.Status403Forbidden, ex.Message);
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error in CanChangeCourier for package {PackageId}", request.PackageId);

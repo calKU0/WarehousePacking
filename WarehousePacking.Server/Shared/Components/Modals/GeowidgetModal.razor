@@ -1,0 +1,102 @@
+@using Microsoft.Extensions.Options
+@using WarehousePacking.Contracts.DTOs
+@using WarehousePacking.Server.Settings
+@inherits ModalBase<PickupPoint>
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject IOptions<InPostSettings> InPostOptions
+
+@*
+    InPost Geowidget: a map of parcel lockers. Resolves to the point the
+    operator clicked "Wybierz" on, or null when dismissed.
+
+    The map lives in a data-free-focus region: it is a web component with its
+    own search field, and the scanner focus guard must not pull the caret out
+    of it.
+*@
+
+<AppModal IsVisible="IsVisible" Title="Wybierz paczkomat" Icon="bi bi-geo-alt" Size="xl" FlushBody="true" OnClose="CloseAsync">
+    <ChildContent>
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="alert alert-danger m-3">@_error</div>
+        }
+        <div class="geowidget-modal__map" data-free-focus @ref="_container"></div>
+    </ChildContent>
+
+    <Footer>
+        <button type="button" class="btn btn-secondary" @onclick="CloseAsync">Zamknij</button>
+    </Footer>
+</AppModal>
+
+@code {
+    private ElementReference _container;
+    private DotNetObjectReference<GeowidgetModal>? _selfRef;
+    private bool _mapRequested;
+    private string _error = string.Empty;
+
+    public Task<PickupPoint?> ShowAsync()
+    {
+        _error = string.Empty;
+        _mapRequested = false;
+        return OpenAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The container exists only once the dialog content has rendered.
+        if (!IsVisible || _mapRequested)
+            return;
+
+        _mapRequested = true;
+        var settings = InPostOptions.Value;
+
+        if (string.IsNullOrWhiteSpace(settings.GeowidgetToken))
+        {
+            _error = "Brak tokenu mapy InPost (InPost:GeowidgetToken) w konfiguracji.";
+            StateHasChanged();
+            return;
+        }
+
+        try
+        {
+            _selfRef ??= DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("inpostGeowidget.open", _container, settings.GeowidgetUrl, settings.GeowidgetToken, _selfRef);
+        }
+        catch (JSException ex)
+        {
+            _error = ex.Message;
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnPointSelected(string name, string address)
+    {
+        await CloseMapAsync();
+        Confirm(new PickupPoint { Name = name, Address = address });
+    }
+
+    private async Task CloseAsync()
+    {
+        await CloseMapAsync();
+        Cancel();
+    }
+
+    private async Task CloseMapAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("inpostGeowidget.close");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await CloseMapAsync();
+        _selfRef?.Dispose();
+    }
+}

@@ -30,6 +30,11 @@ namespace WarehousePacking.Server.Shared.Base
         [Inject] protected ClientPrinterService ClientPrinterService { get; set; } = null!;
         [Inject] protected NavigationManager Navigation { get; set; } = null!;
         [Inject] protected PackingCollaborationService CollaborationService { get; set; } = null!;
+        [Inject] protected IJSRuntime JS { get; set; } = null!;
+
+        // The barcode scanner is listened to in the background; the page shows no scan field.
+        private DotNetObjectReference<PackingPageBase>? _scanRef;
+        private int _scanHandle;
 
         // Parameters
         [Parameter] public string Jl { get; set; } = string.Empty;
@@ -60,7 +65,6 @@ namespace WarehousePacking.Server.Shared.Base
         protected DimensionsModal DimensionsModal = new();
         protected FinishPackingModal FinishPackingModal = new();
         protected ShipmentModal ShipmentModal = new();
-        protected ScanInput ScanInputComponent = new();
         protected JlSelectModal JlSelectModal = new();
         protected MergePackagesModal MergePackagesModal = new();
         protected CourierConfigurationModal CourierConfigurationModal = new();
@@ -100,6 +104,8 @@ namespace WarehousePacking.Server.Shared.Base
                 Navigation.LocationChanged += OnLocationChanged;
 
                 await ShowPackingRequirements();
+                await ShowParcelLockerNoticeAsync();
+                await ShowFedexFlightNoticeAsync();
                 await CheckRouteStatus();
             }
             catch (Exception ex)
@@ -139,10 +145,51 @@ namespace WarehousePacking.Server.Shared.Base
             return InvokeAsync(StateHasChanged);
         }
 
+        protected override async Task OnAfterRenderAsync(bool firstRender)
+        {
+            if (!firstRender)
+                return;
+
+            try
+            {
+                _scanRef = DotNetObjectReference.Create(this);
+                _scanHandle = await JS.InvokeAsync<int>("scanListener.attach", _scanRef);
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+
         public virtual void Dispose()
         {
             Navigation.LocationChanged -= OnLocationChanged;
             CollaborationService.SessionUpdated -= OnCollaborationSessionUpdated;
+
+            if (_scanHandle != 0)
+            {
+                // The circuit is often gone by now; an unobserved failure of a
+                // fire-and-forget interop call would surface as a circuit error.
+                _ = DetachScannerAsync(_scanHandle);
+                _scanHandle = 0;
+            }
+        }
+
+        private async Task DetachScannerAsync(int handle)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("scanListener.detach", handle);
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            finally
+            {
+                _scanRef?.Dispose();
+            }
         }
     }
 }

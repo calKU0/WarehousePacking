@@ -13,7 +13,8 @@ namespace WarehousePacking.Server.Helpers
             Courier.GLS,
             Courier.DPD,
             Courier.DPD_Romania,
-            Courier.Fedex
+            Courier.Fedex,
+            Courier.InPost
         };
 
         private static readonly Dictionary<string, Courier> CourierMapping = new()
@@ -32,8 +33,18 @@ namespace WarehousePacking.Server.Helpers
             ["schenker"] = Courier.Schenker,
             ["suus"] = Courier.Suus,
             ["dachser"] = Courier.Dachser,
-            ["diera"] = Courier.Diera
+            ["diera"] = Courier.Diera,
+            ["inpost"] = Courier.InPost,
+            ["kuehne"] = Courier.Kuehne_Nagel
         };
+
+        /// <summary>
+        /// InPost to a parcel locker. Packing screens get the service either as a
+        /// flag or only through the delivery method's name, so both are checked.
+        /// </summary>
+        public static bool IsParcelLocker(Courier courier, string? courierName, ShipmentServices? services) =>
+            courier == Courier.InPost
+            && (services?.ParcelLocker == true || (courierName ?? string.Empty).Contains("paczkomat", StringComparison.OrdinalIgnoreCase));
 
         public static Courier GetCourierFromName(string name)
         {
@@ -51,7 +62,7 @@ namespace WarehousePacking.Server.Helpers
             if (courier is null || courier == Courier.Unknown)
                 return string.Empty;
 
-            string courierName = courier.GetDescription().Replace(":", "").Trim();
+            string courierName = LogoFileName(courier.GetDescription());
             var suffixes = new List<string>();
 
             if (shipmentServices != null)
@@ -68,10 +79,16 @@ namespace WarehousePacking.Server.Helpers
             string basePath = "images/couriers/";
             string wwwRoot = Path.Combine(Environment.CurrentDirectory, "wwwroot");
 
-            if (suffixes.Any())
+            // Most specific first: a logo for the exact combination of services,
+            // then one for any single service (a parcel locker shipment with COD
+            // is still a parcel locker), then the plain courier logo.
+            var candidates = suffixes.Count > 0
+                ? suffixes.Prepend(string.Join(", ", suffixes)).Distinct()
+                : Enumerable.Empty<string>();
+
+            foreach (var suffix in candidates)
             {
-                string logoWithSuffix = $"{courierName}-{string.Join(", ", suffixes)}";
-                string pathWithSuffix = TryGetImagePath(basePath, logoWithSuffix, wwwRoot);
+                string pathWithSuffix = TryGetImagePath(basePath, $"{courierName}-{suffix}", wwwRoot);
 
                 if (!string.IsNullOrEmpty(pathWithSuffix))
                     return pathWithSuffix;
@@ -92,16 +109,23 @@ namespace WarehousePacking.Server.Helpers
                 return string.Empty;
 
             string wwwRoot = Path.Combine(Environment.CurrentDirectory, "wwwroot");
-            var direct = TryGetImagePath("images/couriers/", name.Replace(":", "").Trim(), wwwRoot);
+            var direct = TryGetImagePath("images/couriers/", LogoFileName(name), wwwRoot);
             if (!string.IsNullOrEmpty(direct))
                 return direct;
 
             return GetCourierLogo(null, GetCourierFromName(name));
         }
 
+        /// <summary>
+        /// Logo file name for a courier name. IIS refuses URLs containing "+"
+        /// (double escaping), so "Kuehne + Nagel" becomes "Kuehne Nagel".
+        /// </summary>
+        private static string LogoFileName(string name) =>
+            string.Join(' ', name.Replace(":", "").Replace("+", " ").Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
         private static string TryGetImagePath(string basePath, string fileName, string wwwRoot)
         {
-            string[] extensions = { ".png", ".jpg" };
+            string[] extensions = { ".png", ".jpg", ".svg" };
 
             foreach (var ext in extensions)
             {

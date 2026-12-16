@@ -38,6 +38,13 @@ namespace WarehousePacking.Contracts.DTOs
         public string ClientEmail { get; set; } = string.Empty;
         public string ClientPhone { get; set; } = string.Empty;
         public string ClientSurname { get; set; } = string.Empty;
+
+        /// <summary>InPost parcel locker code (e.g. KRA010) when shipped with <see cref="ShipmentServices.ParcelLocker"/>.</summary>
+        public string PickupPoint { get; set; } = string.Empty;
+
+        /// <summary>InPost parcel locker compartment the operator picked for the carton (A/B/C).</summary>
+        public ParcelLockerSize? ParcelLockerSize { get; set; }
+
         public Recipient Recipient { get; set; } = new Recipient();
         public ShipmentServices ShipmentServices { get; set; } = new ShipmentServices();
     }

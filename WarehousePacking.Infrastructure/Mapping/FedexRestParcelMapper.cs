@@ -171,7 +171,7 @@ namespace WarehousePacking.Infrastructure.Mapping
                         },
                         CustomsValue = new()
                         {
-                            Amount = "",
+                            Amount = "0",
                             Currency = "PLN"
                         },
                         ExportLicenseExpirationDate = DateTime.Now.AddDays(999)

@@ -1,7 +1,9 @@
 ﻿@page "/wysylka-paczek"
 @using WarehousePacking.Contracts.DTOs
 @using WarehousePacking.Contracts.DTOs.Requests
+@using WarehousePacking.Contracts.DTOs.Couriers.InPost
 @using WarehousePacking.Server.Helpers
+@using WarehousePacking.Server.Shared.Components.InPost
 @using WarehousePacking.Server.Settings
 @using WarehousePacking.Contracts.Data.Enums
 @using Microsoft.Extensions.Options
@@ -12,7 +14,6 @@
 @inject ClientPrinterService ClientPrinterService
 @inject AuthService AuthService
 @inject IOptions<AppSettings> AppOptions
-@inject NavigationManager Navigation
 @inject IJSRuntime JSRuntime
 @implements IDisposable
 
@@ -81,7 +82,7 @@
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">Pobranie</label>
-                    <InputNumber @bind-Value="Package.ShipmentServices.CODAmount" class="form-control" disabled="@(!Package.ManualEdit)" autocomplete="off" />
+                    <InputNumber @bind-Value="Package.ShipmentServices.CODAmount" class="form-control" disabled="@(!CanEditCod)" autocomplete="off" />
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">Waga (kg)</label>
@@ -121,10 +122,23 @@
                 </div>
             </div>
 
+            @if (IsParcelLockerShipment)
+            {
+                <ParcelLockerFields @ref="ParcelLockerFields" Package="Package" OnChanged="() => InvokeAsync(StateHasChanged)" />
+            }
+
+            @if (Package.Courier == Courier.InPost && Package.Id != 0)
+            {
+                @if (InPostError.Length > 0)
+                {
+                    <div class="alert alert-warning mt-3 mb-0"><i class="bi bi-exclamation-triangle me-2"></i>@InPostError</div>
+                }
+            }
+
             <!-- Buttons Full Width Row -->
             <div class="app-actionbar mt-4">
                 <button class="btn btn-primary"
-                        disabled="@((Package.Id == 0 && Package.ManualSend == false) || IsSendingPackage)"
+                        disabled="@((Package.Id == 0 && Package.ManualSend == false) || IsSendingPackage || InPostError.Length > 0)"
                         @onclick="SendPackage">
 
                     @if (IsSendingPackage)
@@ -206,7 +220,7 @@
                     <div class="form-check">
                         <InputCheckbox @bind-Value="Package.ShipmentServices.COD"
                                        class="form-check-input"
-                                       disabled="@( !Package.ManualEdit )" />
+                                       disabled="@( !CanEditCod )" />
                         <label class="form-check-label">Pobranie</label>
                     </div>
                     <div class="form-check">
@@ -215,6 +229,17 @@
                                        disabled="@( !Package.ManualEdit )" />
                         <label class="form-check-label">Lotnicza</label>
                     </div>
+                    @if (Package.Courier == Courier.InPost)
+                    {
+                        <div class="form-check">
+                            <InputCheckbox Value="Package.ShipmentServices.ParcelLocker"
+                                           ValueChanged="OnParcelLockerChanged"
+                                           ValueExpression="() => Package.ShipmentServices.ParcelLocker"
+                                           class="form-check-input"
+                                           disabled="@( !Package.ManualEdit )" />
+                            <label class="form-check-label">Paczkomat</label>
+                        </div>
+                    }
                 </div>
             </div>
 
@@ -241,6 +266,9 @@
                     <CourierRouteButton Courier="Courier.GLS" LogoSrc="@GlsLogo" Label="GLS"
                                         Closed="RoutesStatus.GLSClosed" Busy="ClosingRoutes.Contains(Courier.GLS)"
                                         OnClose="() => CloseRoute(Courier.GLS)" />
+                    <CourierRouteButton Courier="Courier.InPost" LogoSrc="@InPostLogo" Label="InPost"
+                                        Closed="RoutesStatus.InPostClosed" Busy="ClosingRoutes.Contains(Courier.InPost)"
+                                        OnClose="() => CloseRoute(Courier.InPost)" />
                 </div>
                 <div class="mb-4 d-flex flex-column">
                     <button class="btn @(Package.Id == 0 ? "btn-outline-info" : "btn-info")" disabled="@(Package.Id == 0)" @onclick=SendEmail>Wyślij mail do opiekuna</button>
@@ -257,6 +285,7 @@
 <AddressInvoiceModal @ref="AddressInvoiceModal" OnConfirmed="OnAddressModalConfirmed" />
 <PackingListModal @ref="PackingListModal" OnSaveNumber="HandlePackingListSave" OnPrintLabel="HandlePackingListPrint" />
 <PasswordModal @ref="PasswordModal" />
+<ParcelLockerConsentModal @ref="ParcelLockerConsentModal" />
 <DimensionsModal @ref="DimensionsModal" />
 <DocumentElementsSelectModal @ref="DocumentElementsSelectModal" />
 
@@ -276,6 +305,24 @@
     private static readonly string DpdLogo = CourierHelper.GetCourierLogo(null, Courier.DPD);
     private static readonly string GlsLogo = CourierHelper.GetCourierLogo(null, Courier.GLS);
     private static readonly string FedexLogo = CourierHelper.GetCourierLogo(null, Courier.Fedex);
+    private static readonly string InPostLogo = CourierHelper.GetCourierLogo(null, Courier.InPost);
+
+    private ParcelLockerFields? ParcelLockerFields;
+
+    /// <summary>InPost to a parcel locker: needs the locker code and the carton size before it can go.</summary>
+    private bool IsParcelLockerShipment => Package.Courier == Courier.InPost && Package.ShipmentServices.ParcelLocker;
+
+    /// <summary>The scanned package was ordered to a parcel locker, whatever is selected on the screen now.</summary>
+    private bool IsParcelLockerOrdered;
+
+    /// <summary>Pobranie the scanned package came with from the ERP; 0 when none, or when there is no package.</summary>
+    private decimal OrderedCodAmount;
+
+    /// <summary>A locker parcel takes no hand-entered pobranie; one from the ERP stays and is only shown.</summary>
+    private bool CanEditCod => Package.ManualEdit && !IsParcelLockerShipment;
+
+    /// <summary>Why an InPost package cannot be sent yet (dimensions, locker fit, weight...); empty when it can.</summary>
+    private string InPostError => Package.Courier == Courier.InPost ? InPostParcelRules.Validate(Package) : string.Empty;
 
     // Timer for checking closed routes
     private System.Threading.Timer? Timer;
@@ -287,6 +334,7 @@
     private AddressInvoiceModal AddressInvoiceModal = new();
     private PackingListModal PackingListModal = new();
     private PasswordModal PasswordModal = new();
+    private ParcelLockerConsentModal ParcelLockerConsentModal = new();
     private DimensionsModal DimensionsModal = new();
     private DocumentElementsSelectModal DocumentElementsSelectModal = new();
 
@@ -295,12 +343,6 @@
         try
         {
             await UserSession.InitializeAsync();
-            if (string.IsNullOrWhiteSpace(UserSession.Username))
-            {
-                Navigation.NavigateTo("/login", forceLoad: true);
-                return;
-            }
-
             WorkstationSettings = await WorkstationService.GetSettingsAsync();
 
             // Auto-refresh every 1 minute.
@@ -355,6 +397,8 @@
             }
 
             Package = response;
+            IsParcelLockerOrdered = IsParcelLockerShipment;
+            OrderedCodAmount = Package.ShipmentServices.CODAmount;
             if (Package.WysNumber != 0)
             {
                 ConfirmDialog.Show(
@@ -418,6 +462,18 @@
             // Validate courier allowed for generating labels
             if (CourierHelper.AllowedCouriersForLabel.Contains(Package.Courier))
             {
+                if (InPostError.Length > 0)
+                {
+                    Toast.Show("InPost", InPostError, ToastType.Warning);
+                    return;
+                }
+
+                if (IsParcelLockerShipment && (ParcelLockerFields is null || !await ParcelLockerFields.EnsureValidAsync()))
+                {
+                    Toast.Show("Paczkomat", ParcelLockerFields?.MissingDataMessage ?? "Uzupełnij dane paczkomatu.", ToastType.Warning);
+                    return;
+                }
+
                 var response = await ShipmentService.SendPackage(Package);
 
                 if (string.IsNullOrEmpty(response?.TrackingNumber))
@@ -521,22 +577,75 @@
                 };
                 await PackingService.CanChangeCourier(request);
             }
-            Package.Courier = courier;
+
+            if (await IsLeavingParcelLockerAgreedAsync())
+                Package.Courier = courier;
+        }
+        catch (CourierChangeLockedException ex)
+        {
+            // Hard block (e.g. Dropshipping): no manager password prompt.
+            Package.Courier = previousCourier;
+            Toast.Show("Zmiana kuriera zablokowana",
+                System.Net.WebUtility.HtmlEncode(ex.Message).Replace("\n", "<br>"));
         }
         catch (Exception ex)
         {
             // The rejection is not the last word: a manager may know the rule
             // does not apply to this shipment, so the change is offered against
             // the manager password rather than dropped outright.
-            Package.Courier = await IsCourierChangeApprovedAsync(ex.Message)
-                ? courier
-                : previousCourier;
+            if (await IsCourierChangeApprovedAsync(ex.Message) && await IsLeavingParcelLockerAgreedAsync())
+            {
+                Package.Courier = courier;
+                Toast.Show("Sukces!", "Kurier został zmieniony.", ToastType.Success);
+            }
+            else
+            {
+                Package.Courier = previousCourier;
+            }
         }
         finally
         {
+            // The locker service is InPost's own; it must not ride along to another courier.
+            if (Package.Courier != Courier.InPost)
+                Package.ShipmentServices.ParcelLocker = false;
+
             await InvokeAsync(StateHasChanged);
         }
     }
+
+    /// <summary>
+    /// The "Paczkomat" checkbox is a courier change too: ticking it moves the
+    /// package to a locker nobody ordered (refused, like Dropshipping), unticking
+    /// it sends an ordered locker parcel to the address (needs the client's consent).
+    /// </summary>
+    private async Task OnParcelLockerChanged(bool parcelLocker)
+    {
+        if (parcelLocker && Package.Id != 0 && !IsParcelLockerOrdered)
+        {
+            Toast.Show("Zmiana kuriera zablokowana",
+                "Nie można zmienić kuriera na InPost Paczkomat — klient nie zamówił dostawy do paczkomatu.");
+            return;
+        }
+
+        if (!parcelLocker && !await IsLeavingParcelLockerAgreedAsync())
+            return;
+
+        Package.ShipmentServices.ParcelLocker = parcelLocker;
+
+        // Pobranie typed in before the locker was ticked must not slip through.
+        if (parcelLocker && Package.ShipmentServices.CODAmount != OrderedCodAmount)
+        {
+            Package.ShipmentServices.CODAmount = OrderedCodAmount;
+            Toast.Show("Pobranie", "Do paczki do paczkomatu nie można wpisać pobrania — wpisana kwota została cofnięta.", ToastType.Warning);
+        }
+    }
+
+    /// <summary>
+    /// Moving an ordered locker parcel to another courier delivers it to the
+    /// address instead, so the client has to agree first. True when nothing needs asking.
+    /// </summary>
+    private async Task<bool> IsLeavingParcelLockerAgreedAsync() =>
+        !IsParcelLockerOrdered || !IsParcelLockerShipment || await ParcelLockerConsentModal.ShowAsync();
 
     /// <summary>
     /// Shows why the change was refused and asks for the manager password to
@@ -560,7 +669,6 @@
                 return false;
             }
 
-            Toast.Show("Sukces!", "Kurier został zmieniony.", ToastType.Success);
             return true;
         }
         catch (Exception ex)
@@ -666,6 +774,8 @@
     private async Task ClearData()
     {
         Package = new();
+        IsParcelLockerOrdered = false;
+        OrderedCodAmount = 0;
         Barcode = string.Empty;
         await InvokeAsync(StateHasChanged);
     }
@@ -751,18 +861,7 @@
                             }
                         }
 
-                        switch (courier)
-                        {
-                            case Courier.DPD:
-                                RoutesStatus.DPDClosed = true;
-                                break;
-                            case Courier.GLS:
-                                RoutesStatus.GLSClosed = true;
-                                break;
-                            case Courier.Fedex:
-                                RoutesStatus.FedexClosed = true;
-                                break;
-                        }
+                        RoutesStatus.MarkClosed(courier);
                         await InvokeAsync(StateHasChanged);
                         Toast.Show("Sukces!", $"Trasa dla kuriera {courier.GetDescription()} została zamknięta.", ToastType.Success);
                     }

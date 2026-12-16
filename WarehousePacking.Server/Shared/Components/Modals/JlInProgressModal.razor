@@ -2,9 +2,8 @@
 @using WarehousePacking.Server.Helpers
 @using WarehousePacking.Server.Services
 @using WarehousePacking.Contracts.Data.Enums
-@using WarehousePacking.Server.Settings
 @inject PackingService PackingService
-@inject WorkstationService WorkstationService
+@inject PackingCollaborationService CollaborationService
 
 @*
     Supervisor view of JLs currently taken for packing, with a read-only
@@ -124,7 +123,7 @@
                                     {
                                         <tr>
                                             <td class="app-table__code">@item.ItemCode</td>
-                                            <td class="app-table__num">@item.JlQuantity</td>
+                                            <td class="app-table__num">@FormatHelper.FormatQuantity(item.JlQuantity)</td>
                                             <td>@item.ItemName</td>
                                         </tr>
                                     }
@@ -157,7 +156,7 @@
                                     {
                                         <tr>
                                             <td class="app-table__code">@item.ItemCode</td>
-                                            <td class="app-table__num">@item.JlQuantity</td>
+                                            <td class="app-table__num">@FormatHelper.FormatQuantity(item.JlQuantity)</td>
                                         </tr>
                                     }
                                 }
@@ -180,7 +179,6 @@
     private ConfirmDialog ConfirmDialog = new();
     private JlInProgressDto? SelectedJl { get; set; }
     private HashSet<string> SelectedJlKeys { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    private WorkstationSettings Settings = new();
     private Toast Toast = new();
     private bool IsLoading { get; set; }
 
@@ -202,7 +200,6 @@
         try
         {
             IsLoading = true;
-            Settings = await WorkstationService.GetSettingsAsync();
             JlList = await PackingService.GetJlListInProgress();
             SelectedJlKeys.RemoveWhere(key => !JlList.Any(x => string.Equals(BuildSelectionKey(x.Name, x.User), key, StringComparison.OrdinalIgnoreCase)));
         }
@@ -228,23 +225,22 @@
             PreviewNotPackedItems = new List<JlItemDto>();
             await InvokeAsync(StateHasChanged);
 
-            if (string.IsNullOrWhiteSpace(Settings.StationNumber))
-                Settings = await WorkstationService.GetSettingsAsync();
+            // The operator's own screen is the truth. ERP and WMS only agree with it
+            // until a package is sent to the WMS, which takes the items out of the kuweta.
+            var live = await CollaborationService.GetLiveProgressAsync(jl.Name, jl.PackageId);
+            if (live != null)
+            {
+                PreviewPackedItems = MergeLines(live.PackedItems);
+                PreviewNotPackedItems = MergeLines(live.JlItems);
+                return;
+            }
 
             var allItems = await PackingService.GetJlItems(jl.Name) ?? new List<JlItemDto>();
-            var packedItems = await PackingService.GetPackingJlItems(jl.PackageId) ?? new List<JlItemDto>();
+            var packedItems = jl.PackageId > 0
+                ? await PackingService.GetPackingJlItems(jl.PackageId) ?? new List<JlItemDto>()
+                : new List<JlItemDto>();
 
-            PreviewPackedItems = packedItems
-                .GroupBy(x => new { x.ItemCode, x.DocumentId, x.ErpPositionNumber })
-                .Select(g =>
-                {
-                    var first = g.First();
-                    first.JlQuantity = g.Sum(x => x.JlQuantity);
-                    return first;
-                })
-                .ToList();
-
-            PreviewNotPackedItems = CalculateNotPacked(allItems, PreviewPackedItems);
+            (PreviewNotPackedItems, PreviewPackedItems) = SplitByPacked(MergeLines(allItems), packedItems);
         }
         catch (Exception ex)
         {
@@ -258,91 +254,48 @@
         }
     }
 
-    private static List<JlItemDto> CalculateNotPacked(List<JlItemDto> allItems, List<JlItemDto> packedItems)
+    /// <summary>
+    /// Splits the kuweta's lines into what is left and what is already in the
+    /// package. The package may also hold items from other kuwety, so each line
+    /// takes at most its own quantity and foreign lines are ignored.
+    /// </summary>
+    private static (List<JlItemDto> NotPacked, List<JlItemDto> Packed) SplitByPacked(List<JlItemDto> lines, List<JlItemDto> packageItems)
     {
-        var packedLookup = packedItems
-            .GroupBy(x => BuildKey(x.ItemCode, x.DocumentId, x.ErpPositionNumber))
-            .ToDictionary(g => g.Key, g => g.Sum(GetEffectiveQuantity));
-
-        var packedByItemCode = packedItems
-            .GroupBy(x => Normalize(x.ItemCode))
-            .ToDictionary(g => g.Key, g => g.Sum(GetEffectiveQuantity));
+        var packedByLine = packageItems
+            .GroupBy(LineKey)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.JlQuantity));
 
         var notPacked = new List<JlItemDto>();
-        foreach (var item in allItems)
+        var packed = new List<JlItemDto>();
+
+        foreach (var line in lines)
         {
-            var key = BuildKey(item.ItemCode, item.DocumentId, item.ErpPositionNumber);
-            var packedQty = packedLookup.TryGetValue(key, out var value)
-                ? value
-                : packedByItemCode.TryGetValue(Normalize(item.ItemCode), out var byItemCode)
-                    ? byItemCode
-                    : 0;
+            var packedQty = Math.Min(line.JlQuantity, packedByLine.GetValueOrDefault(LineKey(line)));
 
-            var remaining = GetEffectiveQuantity(item) - packedQty;
-            if (remaining <= 0)
-                continue;
-
-            var clone = CloneItem(item);
-            clone.JlQuantity = remaining;
-            notPacked.Add(clone);
+            if (packedQty > 0)
+                packed.Add(WithQuantity(line, packedQty));
+            if (line.JlQuantity > packedQty)
+                notPacked.Add(WithQuantity(line, line.JlQuantity - packedQty));
         }
 
-        return notPacked;
+        return (notPacked, packed);
     }
 
-    private static JlItemDto CloneItem(JlItemDto source)
+    /// <summary>One row per document line, e.g. when two operators packed parts of it.</summary>
+    private static List<JlItemDto> MergeLines(IEnumerable<JlItemDto> items) =>
+        items.GroupBy(LineKey)
+            .Select(g => WithQuantity(g.First(), g.Sum(x => x.JlQuantity)))
+            .ToList();
+
+    private static (string ItemCode, int DocumentId, int Position) LineKey(JlItemDto item) =>
+        (item.ItemCode.Trim().ToUpperInvariant(), item.DocumentId, item.ErpPositionNumber);
+
+    private static JlItemDto WithQuantity(JlItemDto source, decimal quantity)
     {
-        return new JlItemDto
-        {
-            JlCode = source.JlCode,
-            JlEanCode = source.JlEanCode,
-            ItemErpId = source.ItemErpId,
-            ItemWmsId = source.ItemWmsId,
-            ErpPositionNumber = source.ErpPositionNumber,
-            ItemCode = source.ItemCode,
-            ItemName = source.ItemName,
-            ItemEan = source.ItemEan?.ToList() ?? new List<string>(),
-            ItemUnit = source.ItemUnit,
-            ItemType = source.ItemType,
-            ItemImage = source.ItemImage,
-            ItemWeight = source.ItemWeight,
-            ItemVolume = source.ItemVolume,
-            PackedWMS = source.PackedWMS,
-            SupplierCode = source.SupplierCode?.ToList() ?? new List<string>(),
-            ClientErpId = source.ClientErpId,
-            AddressName = source.AddressName,
-            AddressCity = source.AddressCity,
-            AddressStreet = source.AddressStreet,
-            AddressPostalCode = source.AddressPostalCode,
-            AddressCountry = source.AddressCountry,
-            ClientName = source.ClientName,
-            ClientSymbol = source.ClientSymbol,
-            DestinationCountry = source.DestinationCountry,
-            PackingRequirements = source.PackingRequirements,
-            ScanDate = source.ScanDate,
-            CourierName = source.CourierName,
-            Courier = source.Courier,
-            LogoCourier = source.LogoCourier,
-            ShipmentServices = source.ShipmentServices,
-            BatchId = source.BatchId,
-            BatchNumber = source.BatchNumber,
-            TermValidity = source.TermValidity,
-            ErpDocumentId = source.ErpDocumentId,
-            DocumentId = source.DocumentId,
-            DocumentType = source.DocumentType,
-            DocumentQuantity = source.DocumentQuantity,
-            JlQuantity = source.JlQuantity
-        };
+        var copy = source.CopyAsPackedLine(source.PackingUser);
+        copy.JlQuantity = quantity;
+        return copy;
     }
-
-    private static string BuildKey(string itemCode, int documentId, int position)
-        => $"{Normalize(itemCode)}|{documentId}|{position}";
-
-    private static decimal GetEffectiveQuantity(JlItemDto item)
-        => item.JlQuantity > 0 ? item.JlQuantity : item.DocumentQuantity;
-
-    private static string Normalize(string? value)
-        => string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim().ToUpperInvariant();
 
     private void ClosePreview()
     {

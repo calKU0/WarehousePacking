@@ -1,0 +1,45 @@
+@using WarehousePacking.Contracts.Data.Enums
+@using WarehousePacking.Contracts.DTOs
+
+@*
+    Parcel locker size classes (A, B, C) as tiles, each showing the largest
+    carton that fits. Used both on the shipping screen and when finishing a
+    package, so the operator always sees the same picture of the limits.
+*@
+
+<div class="locker-sizes @(Compact ? "locker-sizes--compact" : null)" role="radiogroup" aria-label="Klasa gabarytu">
+    @foreach (var spec in ParcelLockerSizeSpec.All)
+    {
+        var selected = Value == spec.Size;
+        <button type="button"
+                class="locker-size @(selected ? "is-selected" : null)"
+                role="radio"
+                aria-checked="@selected"
+                disabled="@Disabled"
+                @onclick="() => Select(spec.Size)">
+            <span class="locker-size__letter">@spec.Size</span>
+            <span class="locker-size__box" aria-hidden="true">
+                <span class="locker-size__fill" style="height: @(spec.HeightCm * 100 / MaxHeightCm)%"></span>
+            </span>
+            <span class="locker-size__dims">@spec.Dimensions</span>
+            <span class="locker-size__weight">do @spec.MaxWeightKg kg</span>
+        </button>
+    }
+</div>
+
+@code {
+    private static readonly int MaxHeightCm = ParcelLockerSizeSpec.All.Max(s => s.HeightCm);
+
+    [Parameter] public ParcelLockerSize? Value { get; set; }
+    [Parameter] public EventCallback<ParcelLockerSize?> ValueChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>Smaller tiles for the shipping screen's side form.</summary>
+    [Parameter] public bool Compact { get; set; }
+
+    private async Task Select(ParcelLockerSize size)
+    {
+        Value = size;
+        await ValueChanged.InvokeAsync(size);
+    }
+}

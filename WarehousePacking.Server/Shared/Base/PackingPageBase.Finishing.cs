@@ -273,6 +273,24 @@ namespace WarehousePacking.Server.Shared.Base
             {
                 FinishPackingModal.Hide();
 
+                var dimensions = new Dimensions();
+                if (RequiresPackageDimensions)
+                {
+                    var entered = await AskPackageDimensionsAsync();
+                    if (entered is null)
+                        return;
+
+                    dimensions = entered;
+                }
+
+                ParcelLockerSize? lockerSize = null;
+                if (IsParcelLockerPacking)
+                {
+                    lockerSize = await AskParcelLockerSizeAsync();
+                    if (lockerSize is null)
+                        return;
+                }
+
                 if (string.IsNullOrEmpty(CurrentJl.InternalBarcode))
                     CurrentJl.InternalBarcode = await PackingService.GenerateInternalBarcode(Settings.StationNumber);
 
@@ -282,7 +300,7 @@ namespace WarehousePacking.Server.Shared.Base
                     return;
                 }
 
-                await ClosePackage(CurrentJl.InternalBarcode, new Dimensions());
+                await ClosePackage(CurrentJl.InternalBarcode, dimensions);
 
                 // Shipment
                 var package = await ShipmentService.GetShipmentDataByBarcode(CurrentJl.InternalBarcode);
@@ -332,6 +350,15 @@ namespace WarehousePacking.Server.Shared.Base
                 if (package is not null && !CurrentJl.IsCompleted && package.ShipmentServices.COD)
                 {
                     Toast.Show("Nie gotowa", "Paczka nie jest jeszcze gotowa do wysyłki.<br/><br/><b>Nadaj numer wewnętrzny!</b>", ToastType.Warning);
+                    await OpenPackage();
+                    return;
+                }
+
+                if (package is not null && lockerSize is not null)
+                    package.ParcelLockerSize = lockerSize;
+
+                if (package is not null && !CanSendInPostPackage(package))
+                {
                     await OpenPackage();
                     return;
                 }

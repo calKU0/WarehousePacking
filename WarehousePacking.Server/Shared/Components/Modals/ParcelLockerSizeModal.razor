@@ -1,0 +1,49 @@
+@using WarehousePacking.Contracts.Data.Enums
+@using WarehousePacking.Server.Shared.Components.InPost
+@inherits ModalBase<ParcelLockerSize?>
+
+@*
+    Last step before an InPost parcel locker label: which carton was used.
+    A tap on a tile is the answer — the carton is in the operator's hands, so
+    there is nothing to confirm separately. Resolves to null when dismissed.
+*@
+
+<AppModal IsVisible="IsVisible" Title="Wybierz karton do paczkomatu" Icon="bi bi-box-seam" Size="lg" OnClose="Cancel">
+    <ChildContent>
+        @if (!string.IsNullOrWhiteSpace(PickupPoint))
+        {
+            <p class="text-center mb-3">
+                Paczkomat <strong>@PickupPoint</strong>
+            </p>
+        }
+
+        <ParcelLockerSizePicker Value="_selected" ValueChanged="OnSelected" />
+
+        <p class="text-center text-muted mt-3 mb-0">
+            Karton musi zmieścić się w wymiarach klasy (wys. × szer. × dł.).
+        </p>
+    </ChildContent>
+
+    <Footer>
+        <button type="button" class="btn btn-secondary" @onclick="Cancel">Anuluj</button>
+    </Footer>
+</AppModal>
+
+@code {
+    private ParcelLockerSize? _selected;
+
+    private string PickupPoint { get; set; } = string.Empty;
+
+    public Task<ParcelLockerSize?> ShowAsync(string pickupPoint, ParcelLockerSize? current = null)
+    {
+        PickupPoint = pickupPoint;
+        _selected = current;
+        return OpenAsync();
+    }
+
+    private void OnSelected(ParcelLockerSize? size)
+    {
+        if (size is not null)
+            Confirm(size);
+    }
+}

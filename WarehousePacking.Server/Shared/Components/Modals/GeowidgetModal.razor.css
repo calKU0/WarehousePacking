@@ -1,0 +1,6 @@
+/* The widget sizes itself to its container, so the container needs a real height. */
+.geowidget-modal__map {
+    height: min(65vh, 720px);
+    min-height: 320px;
+    width: 100%;
+}

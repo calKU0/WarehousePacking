@@ -1,6 +1,4 @@
 ﻿@inject PrintAgentStatusService StatusService
-@inject AuthService AuthService
-@inject NavigationManager Navigation
 @inject UserSessionService UserSession
 
 @* Both marks are rendered and swapped in CSS: the collapsed state lives on an
@@ -88,10 +86,5 @@
         });
     }
 
-    private async Task Logout()
-    {
-        await AuthService.Logout(UserSession.Username);
-        await UserSession.LogoutAsync();
-        Navigation.NavigateTo("/login", true);
-    }
+    private Task Logout() => UserSession.LogoutAsync();
 }

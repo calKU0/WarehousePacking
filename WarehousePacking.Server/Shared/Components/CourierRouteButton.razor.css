@@ -38,6 +38,10 @@
     --route-accent: var(--courier-fedex);
 }
 
+.route-btn--inpost {
+    --route-accent: var(--courier-inpost);
+}
+
 /* White tile keeps every logo on the same clean background regardless of the
    button's hover tint, and reserves its space so the row never reflows. Layout
    comes from the shared .app-thumb primitive; only the size and the white

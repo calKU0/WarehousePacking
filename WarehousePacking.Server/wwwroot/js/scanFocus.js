@@ -27,6 +27,16 @@
 window.scanFocus = (function () {
     const FIELD = 'input:not([type="hidden"]), textarea, select, [contenteditable=""], [contenteditable="true"]';
 
+    // Third-party widgets (the InPost map) keep their fields inside a shadow
+    // root, where every event is retargeted to the host element and looks like
+    // a tap on "not a field". Inside a region marked with this attribute the
+    // widget owns focus and keystrokes, and we keep our hands off.
+    const FREE_ZONE = '[data-free-focus]';
+
+    function inFreeZone(el) {
+        return !!el && !!el.closest && !!el.closest(FREE_ZONE);
+    }
+
     // What counts as "a modal is up". :modal is what the browser itself goes by
     // when it makes the rest of the page inert, so it also catches a dialog
     // that is still in the top layer while its open attribute is already gone.
@@ -150,6 +160,11 @@ window.scanFocus = (function () {
             return isUsable(pageField) ? focusEl(pageField) : true;
         }
 
+        // The operator is working inside a free-focus widget of the open
+        // dialog: leave the caret with it.
+        const current = document.activeElement;
+        if (inFreeZone(current) && scopes[0].contains(current)) return true;
+
         for (let i = 0; i < scopes.length; i++) {
             const field = fieldIn(scopes[i]);
             if (!field || !focusEl(field)) continue;
@@ -226,6 +241,7 @@ window.scanFocus = (function () {
         // events, the caret still comes back once the gesture is over.
         if (e.pointerType === 'mouse' || !hasOwner()) return;
         if (e.target.closest && e.target.closest(FIELD)) return;
+        if (inFreeZone(e.target)) return;
 
         scheduleRestore(RETRIES, TOUCH_SETTLE_MS);
     }
@@ -235,6 +251,7 @@ window.scanFocus = (function () {
 
         const target = e.target;
         if (target.closest && target.closest(FIELD)) return;
+        if (inFreeZone(target)) return;
 
         if (isTouchDriven(e)) {
             scheduleRestore(RETRIES, TOUCH_SETTLE_MS);
@@ -265,6 +282,8 @@ window.scanFocus = (function () {
     }
 
     function onKeyDown(e) {
+        if (inFreeZone(e.target)) return;
+
         // The safety net: whatever went wrong, a keystroke must never be lost.
         // Repairing focus here — before the browser applies the keystroke —
         // means the character still lands in the field.

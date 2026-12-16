@@ -1,4 +1,6 @@
 @page "/settings"
+@* Reachable without login only for first-time setup, see OnInitializedAsync. *@
+@attribute [AllowAnonymous]
 @using WarehousePacking.Contracts.DTOs
 @using WarehousePacking.Server.Helpers
 @using WarehousePacking.Server.Services
@@ -9,7 +11,11 @@
 @inject NavigationManager NavigationManager
 @layout EmptyLayout
 
-@if (IsFirstSave)
+@if (!IsReady)
+{
+    @* Nothing until we know whether this visitor may see the form. *@
+}
+else if (IsFirstSave)
 {
     <DynamicLayout TLayout="NoNavLayout">
         <div class="container mt-5">
@@ -34,6 +40,7 @@ else
     private WorkstationSettings WorkStationSettings = new(); // always initialized to avoid null
     private Toast Toast = new();
     private bool IsFirstSave = false;
+    private bool IsReady = false;
 
     protected override async Task OnInitializedAsync()
     {
@@ -44,7 +51,7 @@ else
             await UserSession.InitializeAsync();
             if (string.IsNullOrWhiteSpace(UserSession.Username))
             {
-                NavigationManager.NavigateTo("/login", true);
+                NavigationManager.NavigateTo("/login?returnUrl=%2Fsettings", true);
                 return;
             }
 
@@ -56,6 +63,8 @@ else
             // first-time setup
             IsFirstSave = true;
         }
+
+        IsReady = true;
     }
 
     private RenderFragment SettingsForm => __builder =>

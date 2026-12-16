@@ -49,6 +49,11 @@ namespace WarehousePacking.Infrastructure.Services
             if (result is not null)
             {
                 result.Courier = CourierHelper.GetCourierFromName(result.CourierName);
+
+                // The flag comes from the document's delivery method, which keeps saying
+                // "paczkomat" after the package was moved to another courier.
+                if (result.Courier != Courier.InPost)
+                    result.ShipmentServices.ParcelLocker = false;
             }
 
             _logger.LogInformation("Fetched shipment data for barcode {Barcode}: {Found}", barcode, result is not null);

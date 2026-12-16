@@ -1,4 +1,5 @@
 ﻿@page "/login"
+@attribute [AllowAnonymous]
 @using WarehousePacking.Contracts.DTOs
 @using WarehousePacking.Server.Services
 @using WarehousePacking.Contracts.Data.Enums
@@ -20,9 +21,9 @@
         @if (UserSession.IsLoggedIn)
         {
             <div class="text-center">
-                <p class="mb-3">Logged in as: <strong>@UserSession.Username</strong></p>
-                <button class="btn btn-danger btn-lg" @onclick="Logout">
-                    <i class="bi bi-box-arrow-right me-2"></i> Logout
+                <p class="mb-3">Zalogowano jako: <strong>@UserSession.Username</strong></p>
+                <button class="btn btn-danger btn-lg" @onclick="UserSession.LogoutAsync">
+                    <i class="bi bi-box-arrow-right me-2"></i> Wyloguj
                 </button>
             </div>
         }
@@ -79,6 +80,8 @@
 <Toast @ref="Toast" />
 
 @code {
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
     private LoginDto loginDto = new();
     private Toast Toast = new ();
     private WorkstationSettings Settings = new();
@@ -95,6 +98,12 @@
             IsLoading = true;
             await UserSession.InitializeAsync();
             Settings = await WorkstationService.GetSettingsAsync();
+
+            // The API rejects logins without a station number, so set that up first.
+            if (string.IsNullOrWhiteSpace(Settings.StationNumber))
+            {
+                Navigation.NavigateTo("/settings");
+            }
         }
         finally
         {
@@ -138,7 +147,13 @@
             loginDto.LoginDate = DateTime.Now;
 
             var username = await AuthService.Login(loginDto);
-            await JSRuntime.InvokeVoidAsync("fullscreenHelper.enter");
+            if (string.IsNullOrEmpty(username))
+            {
+                throw new InvalidOperationException("Nieprawidłowa odpowiedź serwera logowania.");
+            }
+
+            // Not awaited: fullscreen is a nicety and some browsers never answer.
+            _ = EnterFullscreenAsync();
             await UserSession.LoginAsync(username);
             NavigateAfterLogin();
         }
@@ -152,18 +167,22 @@
         }
     }
 
-    private async Task Logout()
+    private async Task EnterFullscreenAsync()
     {
-        await AuthService.Logout(UserSession.Username);
-        await UserSession.LogoutAsync();
-        Navigation.NavigateTo("/login");
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("fullscreenHelper.enter");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+        {
+        }
     }
 
     private void NavigateAfterLogin()
     {
-        if (string.IsNullOrEmpty(Settings.StationNumber))
+        if (IsLocalUrl(ReturnUrl))
         {
-            Navigation.NavigateTo("/settings");
+            Navigation.NavigateTo(ReturnUrl!);
             return;
         }
 
@@ -177,4 +196,8 @@
 
         Navigation.NavigateTo(route);
     }
+
+    // Only paths within this app: "//host" and "/\host" would leave it.
+    private static bool IsLocalUrl(string? url) =>
+        (url is ['/'] or ['/', not ('/' or '\\'), ..]) && !url.Any(char.IsControl);
 }

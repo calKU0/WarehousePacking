@@ -23,7 +23,7 @@
                    OnManagerClick="HandleManagerClick"
                    OnManagerRequestPassword="OnManagerButtonClick" />
 
-    <ScanInput @ref="ScanInputComponent" OnKeyDown="HandleCodeInput" Disabled="@MovedProduct" />
+    <ManualCodeInput OnSubmit="HandleScanAsync" Disabled="@MovedProduct" />
 
     <PackingTables JlItems="JlItems"
                    PackedItems="PackedItems"
@@ -62,12 +62,15 @@
     <FinishPackingModal @ref="FinishPackingModal"
                         Courier="@CurrentJl.Courier"
                         Country="@CurrentJl.DestinationCountry"
+                        OutsideEU="@CurrentJl.OutsideEU"
                         CourierSrc="@CourierHelper.GetCourierLogo(CurrentJl.ShipmentServices, CurrentJl.Courier)"
                         OnCourierLabel="HandleCourierLabel"
                         OnBufor="HandleBufor"
                         OnInternalBarcode="HandleInternalBarcode" />
 
     <DimensionsModal @ref="DimensionsModal" />
+    <ParcelLockerSizeModal @ref="ParcelLockerSizeModal" />
+    <ParcelLockerConsentModal @ref="ParcelLockerConsentModal" />
     <ShipmentModal @ref="ShipmentModal" OnOk="HandleShipmentOkClick" />
     <MergePackagesModal @ref="MergePackagesModal" />
 
@@ -77,7 +80,41 @@
 @code {
     private bool MovedProduct { get; set; } = false;
 
+    /// <summary>One item per package: after an item is moved, no more scans until the package is finished.</summary>
+    protected override bool IsScanEnabled => !MovedProduct;
+
     private PackingHeader? Header;
+    private Func<Task<PackingSessionSnapshot>>? _liveSnapshot;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Lets the supervisor's preview show exactly what is on this screen.
+        _liveSnapshot = GetLiveSnapshotAsync;
+        CollaborationService.RegisterSingleScreen(Jl, _liveSnapshot);
+
+        await base.OnInitializedAsync();
+    }
+
+    public override void Dispose()
+    {
+        if (_liveSnapshot != null)
+            CollaborationService.UnregisterSingleScreen(Jl, _liveSnapshot);
+
+        base.Dispose();
+    }
+
+    private async Task<PackingSessionSnapshot> GetLiveSnapshotAsync()
+    {
+        // Asked from another operator's circuit, so read the lists on our own.
+        var snapshot = new PackingSessionSnapshot();
+        await InvokeAsync(() => snapshot = new PackingSessionSnapshot
+        {
+            PackageId = PackageId,
+            JlItems = PackingCollaborationService.CloneItems(JlItems),
+            PackedItems = PackingCollaborationService.CloneItems(PackedItems)
+        });
+        return snapshot;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -148,6 +185,7 @@
                 return;
 
             FillJlData(SelectedItem);
+            await ShowParcelLockerNoticeAsync();
             await LoadCourierConfiguration();
             await CreatePackage(SelectedItem.DocumentId, SelectedItem.DocumentType);
             var jlInProgress = new JlInProgressDto

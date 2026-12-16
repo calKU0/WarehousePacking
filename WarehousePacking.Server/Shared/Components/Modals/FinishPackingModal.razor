@@ -59,6 +59,7 @@
     [Parameter] public Courier Courier { get; set; }
     [Parameter] public string CourierSrc { get; set; } = string.Empty;
     [Parameter] public string Country { get; set; } = string.Empty;
+    [Parameter] public bool OutsideEU { get; set; }
     [Parameter] public PackingLevel PackingLevel { get; set; }
     [Parameter] public EventCallback OnCourierLabel { get; set; }
     [Parameter] public EventCallback OnInternalBarcode { get; set; }
@@ -68,7 +69,9 @@
 
     private bool IsExport => !string.IsNullOrEmpty(Country) && Country != "PL";
 
-    private bool CanPrintCourierLabel => CourierHelper.AllowedCouriersForLabel.Contains(Courier);
+    // FedEx outside the EU needs customs papers, so its label is not printed at the station.
+    private bool CanPrintCourierLabel => CourierHelper.AllowedCouriersForLabel.Contains(Courier)
+        && !(Courier == Courier.Fedex && OutsideEU);
 
     private bool CanBuffer => PackingLevel == PackingLevel.Bottom;
 

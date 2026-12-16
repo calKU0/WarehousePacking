@@ -428,6 +428,12 @@ namespace WarehousePacking.Server.Services
                 return await response.Content.ReadFromJsonAsync<bool>();
             }
 
+            if (response.StatusCode == HttpStatusCode.Forbidden)
+            {
+                var message = await response.Content.ReadAsStringAsync();
+                throw new CourierChangeLockedException(message);
+            }
+
             if (response.StatusCode == HttpStatusCode.Conflict)
             {
                 var message = await response.Content.ReadAsStringAsync();

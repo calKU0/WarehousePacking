@@ -1,4 +1,5 @@
 ﻿using Blazored.LocalStorage;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.Options;
 using WarehousePacking.Server;
 using WarehousePacking.Server.Services;
@@ -18,10 +19,26 @@ builder.Services.AddRazorComponents()
 
 builder.Services.AddBlazoredLocalStorage();
 
+// Login lives in an encrypted HttpOnly cookie, so a protected page is refused on
+// the very first HTTP request, before any of it reaches the browser.
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = "WarehousePacking.Auth";
+        options.LoginPath = "/login";
+        options.ReturnUrlParameter = "returnUrl";
+        options.ExpireTimeSpan = TimeSpan.FromHours(12);
+        options.SlidingExpiration = true;
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddSingleton<LoginTicketService>();
+
 // Settings
 builder.Services.Configure<AppSettings>(builder.Configuration.GetSection("AppSettings"));
 builder.Services.Configure<ApiSettings>(builder.Configuration.GetSection("Apis"));
 builder.Services.Configure<CrystalReportsOptions>(builder.Configuration.GetSection("CrystalReports"));
+builder.Services.Configure<InPostSettings>(builder.Configuration.GetSection("InPost"));
 // Identity (station + operator) attached to every API call, scoped per circuit.
 builder.Services.AddScoped<ClientContext>();
 
@@ -67,7 +84,11 @@ if (!app.Environment.IsDevelopment())
 app.UseStaticFiles();
 app.MapStaticAssets();
 app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseAntiforgery();
+
+app.MapAuthEndpoints();
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

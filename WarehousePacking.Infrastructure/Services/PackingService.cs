@@ -72,23 +72,24 @@ namespace WarehousePacking.Infrastructure.Services
             {
                 item.Courier = CourierHelper.GetCourierFromName(item.CourierName);
                 item.JlCode = jl;
-                // Optionally determine shipment services
-                var courierLower = item.CourierName.ToLower();
-                item.ShipmentServices = new ShipmentServices
-                {
-                    D12 = courierLower.Contains("12"),
-                    D10 = courierLower.Contains("10"),
-                    Saturday = courierLower.Contains("sobota"),
-                    PZ = courierLower.Contains("zwrotna"),
-                    Dropshipping = courierLower.Contains("dropshipping")
-                };
+                // The delivery method's name carries the services ("DPD-Sobota", "InPost Paczkomaty"...).
+                item.ShipmentServices = ShipmentServices.FromString(item.CourierName);
             }
             return jlItems;
         }
 
         public async Task<IEnumerable<JlItemDto>> GetPackingJlItemsAsync(int packageId)
         {
-            return await _packingRepository.GetPackingJlItemsAsync(packageId);
+            var items = (await _packingRepository.GetPackingJlItemsAsync(packageId)).ToList();
+
+            // DocumentId is not serialized; ErpDocumentId is what carries it to the
+            // client, and the procedure only fills the former.
+            foreach (var item in items.Where(i => string.IsNullOrEmpty(i.ErpDocumentId)))
+            {
+                item.ErpDocumentId = $"{item.DocumentId}|{item.DocumentType}";
+            }
+
+            return items;
         }
 
         public async Task<IEnumerable<JlInProgressDto>> GetJlListInProgress()
@@ -198,6 +199,11 @@ namespace WarehousePacking.Infrastructure.Services
             {
                 _logger.LogWarning(ex, "CanChangeCourier conflict for package {PackageId}", request.PackageId);
                 throw new InvalidOperationException(ex.Message);
+            }
+            catch (SqlException ex) when (ex.Number == 50002)
+            {
+                _logger.LogWarning(ex, "CanChangeCourier locked for package {PackageId}", request.PackageId);
+                throw new CourierChangeLockedException(ex.Message);
             }
         }
 

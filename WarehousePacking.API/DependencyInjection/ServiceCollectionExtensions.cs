@@ -11,7 +11,9 @@ using WarehousePacking.Contracts.Clients;
 using WarehousePacking.Contracts.DTOs.Couriers.DPD;
 using WarehousePacking.Contracts.DTOs.Couriers.DPD_Romania;
 using WarehousePacking.Contracts.DTOs.Couriers.Fedex;
+using WarehousePacking.Contracts.DTOs.Couriers.InPost;
 using WarehousePacking.Contracts.Repositories;
+using WarehousePacking.Contracts.Services;
 using WarehousePacking.Contracts.Settings;
 using WarehousePacking.Infrastructure.Clients;
 using WarehousePacking.Infrastructure.Data;
@@ -108,6 +110,25 @@ namespace WarehousePacking.API.DependencyInjection
             })
             .AddHttpMessageHandler(CallLogger("Fedex"));
 
+            services.AddHttpClient<InPostService>((sp, client) =>
+            {
+                var settings = sp.GetRequiredService<IOptions<CourierSettings>>().Value.InPost;
+                client.BaseAddress = new Uri(settings.BaseUrl);
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", settings.Token);
+                client.DefaultRequestHeaders.AcceptLanguage.Add(new StringWithQualityHeaderValue("pl_PL"));
+            })
+            .AddHttpMessageHandler(CallLogger("InPost"));
+
+            // The Points API takes the same token as ShipX.
+            services.AddHttpClient<IPickupPointService, InPostPointsService>((sp, client) =>
+            {
+                var settings = sp.GetRequiredService<IOptions<CourierSettings>>().Value.InPost;
+                client.BaseAddress = new Uri(settings.PointsBaseUrl);
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", settings.Token);
+                client.Timeout = TimeSpan.FromSeconds(15);
+            })
+            .AddHttpMessageHandler(CallLogger("InPost-Points"));
+
             // SOAP couriers talk through WCF clients, not HttpClient.
             services.AddScoped<Ade2PortTypeClient>();
             services.AddScoped<IklServiceClient>();
@@ -121,6 +142,7 @@ namespace WarehousePacking.API.DependencyInjection
             services.AddSingleton<IParcelMapper<listV2>, FedexSoapParcelMapper>();
             services.AddSingleton<IParcelMapper<DpdCreatePackageRequest>, DpdPackageMapper>();
             services.AddSingleton<IParcelMapper<DpdRomaniaCreateShipmentRequest>, DpdRomaniaPackageMapper>();
+            services.AddSingleton<IParcelMapper<InPostShipmentRequest>, InPostParcelMapper>();
         }
     }
 }

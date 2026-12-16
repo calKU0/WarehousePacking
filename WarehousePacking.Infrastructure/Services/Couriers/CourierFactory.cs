@@ -21,6 +21,7 @@ namespace WarehousePacking.Infrastructure.Services.Couriers
                 Courier.GLS => _serviceProvider.GetRequiredService<GlsService>(),
                 Courier.Fedex => _serviceProvider.GetRequiredService<FedexService>(),
                 Courier.DPD_Romania => _serviceProvider.GetRequiredService<DpdRomaniaService>(),
+                Courier.InPost => _serviceProvider.GetRequiredService<InPostService>(),
                 _ => throw new NotSupportedException($"Kurier {courier.GetDescription()} nie jest wspierany")
             };
     }

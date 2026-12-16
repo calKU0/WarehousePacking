@@ -1,11 +1,11 @@
 ﻿window.userSession = {
-    setUsername: function (username) {
-        sessionStorage.setItem('username', username);
-    },
-    getUsername: function () {
-        return sessionStorage.getItem("username") ?? ""
-    },
-    clearUsername: function () {
-        sessionStorage.removeItem('username');
+    // Trades a one-minute login ticket for the HttpOnly login cookie.
+    start: async function (ticket) {
+        const response = await fetch('/auth/session', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ticket: ticket })
+        });
+        return response.ok;
     }
 };

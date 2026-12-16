@@ -1,0 +1,27 @@
+@inherits ModalBase<bool>
+
+@*
+    Asked when a parcel the client ordered to a parcel locker is about to go
+    another way: it will be delivered to the address instead, which is the
+    client's call. Resolves to true only on an explicit TAK.
+*@
+
+<AppModal IsVisible="IsVisible" Title="Rezygnacja z paczkomatu" Icon="bi bi-exclamation-triangle" ShowClose="false">
+    <ChildContent>
+        <p>
+            Paczka zostanie wysłana kurierem na <strong>adres docelowy</strong>,
+            a nie do paczkomatu wybranego przez klienta.
+        </p>
+        <p>Klient musi najpierw wyrazić na to zgodę.</p>
+        <p class="fw-bold fs-5 mb-0">Czy klient się zgodził?</p>
+    </ChildContent>
+
+    <Footer>
+        <button type="button" class="btn btn-secondary" @onclick="Cancel">NIE</button>
+        <button type="button" class="btn btn-primary" @onclick="() => Confirm(true)">TAK</button>
+    </Footer>
+</AppModal>
+
+@code {
+    public Task<bool> ShowAsync() => OpenAsync();
+}

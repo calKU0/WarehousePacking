@@ -59,7 +59,8 @@ namespace WarehousePacking.Server.Shared.Base
                     try
                     {
                         var selectedCourier = await CourierModal.ShowModal(CurrentJl.Courier);
-                        if (selectedCourier.HasValue && selectedCourier.Value != Courier.Unknown)
+                        if (selectedCourier.HasValue && selectedCourier.Value != Courier.Unknown
+                            && await IsLeavingParcelLockerAgreedAsync(selectedCourier.Value))
                         {
                             UpdatePackageCourierRequest updateRequest = new UpdatePackageCourierRequest
                             {

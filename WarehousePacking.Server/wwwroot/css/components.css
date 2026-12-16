@@ -597,6 +597,15 @@
     overflow: hidden;
 }
 
+    /* The display above also overrides the browser's own "a closed dialog is
+       hidden". Content is rendered one server round trip before showModal()
+       and removed one after close(); without this it sat in the page for that
+       long and shoved everything around - the slower the connection, the more
+       visible the jolt. */
+    .app-dialog:not([open]) {
+        display: none;
+    }
+
     /* Open and close are symmetric keyframe animations, identical for every
        modal (all of them are AppModal). The entrance plays on open; the exit
        plays when appDialog.js adds .is-closing and holds the dialog for the

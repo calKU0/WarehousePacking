@@ -1,0 +1,87 @@
+@*
+    Typing a product code by hand, for when a barcode will not scan. Folded
+    away by default: the scanner is heard in the background (scanListener.js)
+    whatever has the focus, so this field never claims the caret. A scan made
+    while it has the focus is still taken by the background listener, which
+    puts the field back as it was.
+*@
+
+<div class="manual-code" data-free-focus>
+    <button type="button"
+            class="manual-code__toggle"
+            aria-expanded="@(_expanded ? "true" : "false")"
+            @onclick="ToggleAsync">
+        <i class="bi bi-keyboard"></i>
+        <span>Wpisz kod ręcznie</span>
+        <i class="bi @(_expanded ? "bi-chevron-up" : "bi-chevron-down")"></i>
+    </button>
+
+    @if (_expanded)
+    {
+        <form class="app-scan manual-code__form @(Disabled ? "is-disabled" : null)" @onsubmit="SubmitAsync">
+            <span class="app-scan__icon" aria-hidden="true">
+                <i class="bi bi-upc-scan"></i>
+            </span>
+            <input type="text"
+                   class="app-scan__input"
+                   @ref="_inputRef"
+                   @bind="_code"
+                   @bind:event="oninput"
+                   placeholder="Kod towaru lub kod kreskowy"
+                   disabled="@Disabled"
+                   autocomplete="off"
+                   autocapitalize="off"
+                   spellcheck="false"
+                   aria-label="Kod towaru" />
+            <button type="submit" class="btn btn-primary manual-code__submit" disabled="@(Disabled || string.IsNullOrWhiteSpace(_code))">
+                <i class="bi bi-arrow-return-left"></i>
+                <span>Szukaj</span>
+            </button>
+        </form>
+    }
+</div>
+
+@code {
+    private ElementReference _inputRef;
+    private bool _expanded;
+    private bool _focusPending;
+    private string _code = string.Empty;
+
+    /// <summary>Receives the typed code, as a scan would.</summary>
+    [Parameter] public EventCallback<string> OnSubmit { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private Task ToggleAsync()
+    {
+        _expanded = !_expanded;
+        _focusPending = _expanded;
+        return Task.CompletedTask;
+    }
+
+    private async Task SubmitAsync()
+    {
+        var code = _code.Trim();
+        if (code.Length == 0 || Disabled)
+            return;
+
+        _code = string.Empty;
+        _focusPending = true;
+        await OnSubmit.InvokeAsync(code);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusPending || !_expanded)
+            return;
+
+        _focusPending = false;
+        try
+        {
+            await _inputRef.FocusAsync();
+        }
+        catch
+        {
+            // Field not rendered (disabled) or circuit gone.
+        }
+    }
+}

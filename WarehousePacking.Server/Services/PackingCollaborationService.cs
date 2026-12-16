@@ -65,7 +65,45 @@ namespace WarehousePacking.Server.Services
 
         private readonly ConcurrentDictionary<int, SessionState> _sessions = new();
 
+        // Single-mode screens have no shared session; each one answers for its own lists.
+        private readonly ConcurrentDictionary<string, Func<Task<PackingSessionSnapshot>>> _singleScreens = new(StringComparer.OrdinalIgnoreCase);
+
         public event Func<PackingSessionEvent, Task>? SessionUpdated;
+
+        public void RegisterSingleScreen(string jlCode, Func<Task<PackingSessionSnapshot>> getSnapshot) =>
+            _singleScreens[jlCode] = getSnapshot;
+
+        /// <summary>Removes the screen, unless another one has since taken the kuweta over.</summary>
+        public void UnregisterSingleScreen(string jlCode, Func<Task<PackingSessionSnapshot>> getSnapshot) =>
+            _singleScreens.TryRemove(new(jlCode, getSnapshot));
+
+        /// <summary>
+        /// What the operator packing this kuweta has on screen right now, narrowed
+        /// to that kuweta. Null when nobody is packing it in this app instance.
+        /// </summary>
+        public async Task<PackingSessionSnapshot?> GetLiveProgressAsync(string jlCode, int packageId)
+        {
+            var snapshot = _singleScreens.TryGetValue(jlCode, out var getSnapshot)
+                ? await getSnapshot()
+                : GetSnapshot(packageId);
+
+            if (snapshot == null)
+                return null;
+
+            bool IsFromJl(JlItemDto item) => string.Equals(item.JlCode, jlCode, StringComparison.OrdinalIgnoreCase);
+
+            var left = snapshot.JlItems.Where(IsFromJl).ToList();
+            var packed = snapshot.PackedItems.Where(IsFromJl).ToList();
+            if (left.Count == 0 && packed.Count == 0)
+                return null;
+
+            return new PackingSessionSnapshot
+            {
+                PackageId = snapshot.PackageId,
+                JlItems = left,
+                PackedItems = packed
+            };
+        }
 
         public async Task<PackingJoinResult> JoinSessionAsync(int packageId, string username, IEnumerable<JlItemDto> jlItems, IEnumerable<JlItemDto> packedItems)
         {
@@ -349,7 +387,7 @@ namespace WarehousePacking.Server.Services
             };
         }
 
-        private static List<JlItemDto> CloneItems(IEnumerable<JlItemDto> items) => items.Select(CloneItem).ToList();
+        public static List<JlItemDto> CloneItems(IEnumerable<JlItemDto> items) => items.Select(CloneItem).ToList();
 
         private static JlItemDto CloneItem(JlItemDto source)
         {

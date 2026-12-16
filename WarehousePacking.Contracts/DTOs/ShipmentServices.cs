@@ -13,6 +13,12 @@ namespace WarehousePacking.Contracts.DTOs
         public bool Dropshipping { get; set; }
         public bool Saturday { get; set; }
         public bool ByPlane { get; set; }
+
+        /// <summary>
+        /// InPost delivery to a parcel locker instead of the address. Needs the
+        /// pickup point and size class on <see cref="PackageData"/>.
+        /// </summary>
+        public bool ParcelLocker { get; set; }
         private bool cod;
         private decimal codAmount;
 
@@ -95,6 +101,7 @@ namespace WarehousePacking.Contracts.DTOs
                 ["dropshipping"] = (s, _) => s.Dropshipping = true,
                 ["cod"] = (s, _) => s.COD = true,
                 ["exw"] = (s, _) => s.EXW = true,
+                ["paczkomat"] = (s, _) => s.ParcelLocker = true,
                 ["codamount"] = (s, value) =>
                 {
                     if (decimal.TryParse(value, out var amount))

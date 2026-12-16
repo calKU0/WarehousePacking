@@ -120,6 +120,8 @@
     --courier-gls-strong: #081f66;
     --courier-fedex: #4d148c;
     --courier-fedex-strong: #3c0f6d;
+    --courier-inpost: #ffcd00;
+    --courier-inpost-strong: #e6b800;
 
     /* --- Radius --------------------------------------------------------- */
     --radius-xs: 5px;

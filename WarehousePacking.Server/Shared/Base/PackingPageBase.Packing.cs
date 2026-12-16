@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using WarehousePacking.Contracts.Data.Enums;
 using WarehousePacking.Contracts.DTOs;
 using WarehousePacking.Contracts.DTOs.Requests;
@@ -149,74 +150,69 @@ namespace WarehousePacking.Server.Shared.Base
             });
         }
 
-        protected virtual async Task HandleCodeInput(KeyboardEventArgs e)
+        /// <summary>Whether a scan is taken right now; pages narrow it down (one item per package...).</summary>
+        protected virtual bool IsScanEnabled => true;
+
+        /// <summary>A code from the barcode scanner, heard in the background (wwwroot/js/scanListener.js).</summary>
+        [JSInvokable]
+        public Task OnScanned(string code) => InvokeAsync(() => HandleScanAsync(code));
+
+        protected virtual async Task HandleScanAsync(string code)
         {
-            if (e.Key == "Enter")
+            code = code?.Trim() ?? string.Empty;
+            if (code.Length == 0 || !IsScanEnabled || IsPageLoading || JlItems == null)
+                return;
+
+            try
             {
-                try
+                // The WMS only knows piece barcodes, so a package barcode is
+                // resolved through the ERP and matched back to the kuweta.
+                var packageCodes = await FindPackageCodesAsync(code);
+                var matches = JlItems
+                    .Where(x => MatchesScanCode(x, code) || packageCodes.Any(p => IsSameItem(x, p)))
+                    .ToList();
+
+                if (!matches.Any())
                 {
-                    var code = await ScanInputComponent.GetValueAsync();
-
-                    if (!string.IsNullOrWhiteSpace(code) && JlItems != null)
-                    {
-                        // The WMS only knows piece barcodes, so a package barcode is
-                        // resolved through the ERP and matched back to the kuweta.
-                        var packageCodes = await FindPackageCodesAsync(code);
-                        var matches = JlItems
-                            .Where(x => MatchesScanCode(x, code) || packageCodes.Any(p => IsSameItem(x, p)))
-                            .ToList();
-
-                        if (matches.Any())
-                        {
-                            var distinctJls = matches
-                                .Select(x => (x.JlCode, x.JlEanCode))
-                                .Distinct()
-                                .ToList();
-                            JlItemDto? item = null;
-
-                            if (distinctJls.Count > 1)
-                            {
-                                var selectedJl = await JlSelectModal.ShowAsync(distinctJls, code);
-                                if (string.IsNullOrWhiteSpace(selectedJl))
-                                    return;
-
-                                item = matches.FirstOrDefault(x => string.Equals(x.JlCode, selectedJl, StringComparison.OrdinalIgnoreCase));
-                            }
-                            else
-                            {
-                                item = matches.FirstOrDefault();
-                            }
-
-                            if (item != null)
-                            {
-                                var package = packageCodes.FirstOrDefault(p => IsSameItem(item, p));
-                                if (package != null)
-                                {
-                                    // Clear the scan before the operator reads the
-                                    // message, so a re-scan does not land on it.
-                                    await ScanInputComponent.ClearAsync();
-                                    await Toast.ShowBlockingAsync("Kod opakowania", BuildPackageScanMessage(package, item.JlQuantity), ToastType.Warning);
-                                }
-
-                                OpenProductModal(item);
-                            }
-                        }
-                        else
-                        {
-                            Toast.Show("Brak towaru", $"Brak towaru o kodzie {code}", ToastType.Warning);
-                            _ = ScanInputComponent.Shake();
-                        }
-                    }
+                    Toast.Show("Brak towaru", $"Brak towaru o kodzie {code}", ToastType.Warning);
+                    return;
                 }
-                catch (Exception ex)
+
+                var distinctJls = matches
+                    .Select(x => (x.JlCode, x.JlEanCode))
+                    .Distinct()
+                    .ToList();
+                JlItemDto? item;
+
+                if (distinctJls.Count > 1)
                 {
-                    Toast.Show("Błąd!", $"Błąd przy próbie zaczytania towaru: {ex.Message}");
+                    var selectedJl = await JlSelectModal.ShowAsync(distinctJls, code);
+                    if (string.IsNullOrWhiteSpace(selectedJl))
+                        return;
+
+                    item = matches.FirstOrDefault(x => string.Equals(x.JlCode, selectedJl, StringComparison.OrdinalIgnoreCase));
                 }
-                finally
+                else
                 {
-                    await ScanInputComponent.ClearAsync();
-                    await InvokeAsync(StateHasChanged);
+                    item = matches.FirstOrDefault();
                 }
+
+                if (item == null)
+                    return;
+
+                var package = packageCodes.FirstOrDefault(p => IsSameItem(item, p));
+                if (package != null)
+                    await Toast.ShowBlockingAsync("Kod opakowania", BuildPackageScanMessage(package, item.JlQuantity), ToastType.Warning);
+
+                OpenProductModal(item);
+            }
+            catch (Exception ex)
+            {
+                Toast.Show("Błąd!", $"Błąd przy próbie zaczytania towaru: {ex.Message}");
+            }
+            finally
+            {
+                await InvokeAsync(StateHasChanged);
             }
         }
 
